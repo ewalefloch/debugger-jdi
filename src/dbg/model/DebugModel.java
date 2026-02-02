@@ -12,6 +12,7 @@ public class DebugModel {
     private final ContextData contextData;
     private final VariableData variableData;
     private final BreakpointData breakpointData;
+    private String currentFileName;
 
     public DebugModel() {
         this.support = new PropertyChangeSupport(this);
@@ -52,5 +53,13 @@ public class DebugModel {
 
     public PropertyChangeSupport getSupport() {
         return support;
+    }
+
+    public String getCurrentFileName() {
+        return currentFileName;
+    }
+
+    public void setCurrentFileName(String currentFileName) {
+        this.currentFileName = currentFileName;
     }
 }

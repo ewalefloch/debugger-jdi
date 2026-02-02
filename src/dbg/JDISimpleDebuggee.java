@@ -18,5 +18,7 @@ public class JDISimpleDebuggee {
     public static void printPower(int x, int power) {
         double powerX = power(x, power);
         System.out.println(powerX);
+
+        System.out.println("Somme :" + new Somme(5,10).makeSome());
     }
 }

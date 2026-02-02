@@ -22,6 +22,12 @@ public class StepCommand implements Command{
                         createStepRequest ( event.thread(),
                                 StepRequest.STEP_MIN,
                                 StepRequest.STEP_INTO);
+
+        stepRequest.addClassExclusionFilter("java.*");
+        stepRequest.addClassExclusionFilter("javax.*");
+        stepRequest.addClassExclusionFilter("sun.*");
+        stepRequest.addClassExclusionFilter("com.sun.*");
+
         stepRequest.enable();
     }
 

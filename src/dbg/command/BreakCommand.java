@@ -24,10 +24,8 @@ public class BreakCommand implements Command {
         try {
             int lineNumber = Integer.parseInt(lineNumberStr);
 
-            debugger.setBreakPoint(className, lineNumber);
-
+            debugger.setBreakPoint(className, lineNumber,model);
             Logger.log("Breakpoint ajouté à " + className + ":" + lineNumber);
-            return;
 
         } catch (NumberFormatException e) {
             Logger.log("Erreur : Le numéro de ligne doit être un entier.");

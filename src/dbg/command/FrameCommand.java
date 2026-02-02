@@ -17,9 +17,11 @@ public class FrameCommand implements Command{
 
     @Override
     public void execute(DebugModel model, String[] args) {
+        if (args.length < 2) return;
         LocatableEvent event = (LocatableEvent) debugger.getEvent();
         try {
-            StackFrame frame = event.thread().frame(0);
+            int index = Integer.parseInt(args[1]);
+            StackFrame frame = event.thread().frame(index);
             Logger.log("Current frame: "
                     + frame.location().declaringType().name() + "."
                     + frame.location().method().name() + ":"

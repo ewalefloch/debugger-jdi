@@ -28,7 +28,7 @@ public class BreakOnCountCommand implements Command {
 
         BreakpointRequest bpReq = null;
         try {
-            bpReq = debugger.setBreakPoint(className, lineNumber);
+            bpReq = debugger.setBreakPoint(className, lineNumber,model);
         } catch (AbsentInformationException e) {
             throw new RuntimeException(e);
         }
