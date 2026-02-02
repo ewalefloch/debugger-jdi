@@ -1,0 +1,326 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Simple JDI Debugger</title>
+    <style>
+      /* 1. LAYOUT GLOBAL */
+      body {
+        margin: 0;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        font-family: monospace;
+        background: #eee;
+      }
+
+      /* Barre de boutons */
+      #toolbar {
+        padding: 10px;
+        background: #333;
+        display: flex;
+        gap: 10px;
+      }
+      button {
+        padding: 8px 16px;
+        cursor: pointer;
+        font-weight: bold;
+        background: #ddd;
+        border: none;
+      }
+      button:hover {
+        background: #fff;
+      }
+      
+      /* Style spécifique pour le bouton START */
+      button.btn-start {
+          background-color: #4CAF50; /* Vert */
+          color: white;
+      }
+      button.btn-start:hover {
+          background-color: #45a049;
+      }
+
+      /* Conteneur principal */
+      #main {
+        flex: 1;
+        display: flex;
+        overflow: hidden;
+      }
+
+      .panel {
+        border: 1px solid #ccc;
+        background: white;
+        overflow: auto;
+        display: flex;
+        flex-direction: column;
+      }
+      .header {
+        background: #ddd;
+        padding: 5px;
+        font-weight: bold;
+        border-bottom: 1px solid #ccc;
+      }
+      .content {
+        padding: 5px;
+        flex: 1;
+      }
+
+      /* Tailles des panneaux */
+      #stack-panel {
+        width: 20%;
+        border-right: none;
+      }
+      #source-panel {
+        flex: 1;
+        background: #f9f9f9;
+      }
+      #vars-panel {
+        width: 20%;
+        border-left: none;
+      }
+
+      /* Console */
+      #console-panel {
+        height: 150px;
+        background: #222;
+        color: #0f0;
+        border-top: 2px solid #555;
+      }
+
+      /* Code Source */
+      .line {
+        display: flex;
+      }
+      .num {
+        width: 30px;
+        color: #888;
+        text-align: right;
+        padding-right: 10px;
+        cursor: pointer;
+        user-select: none;
+      }
+      .num:hover {
+        color: red;
+        font-weight: bold;
+      }
+      .code {
+        white-space: pre;
+      }
+
+      /* Ligne active */
+      .active-line {
+        background: #ffeb3b;
+        width: 100%;
+      }
+
+      /* Breakpoint (Point rouge) */
+      .breakpoint-active .num {
+        color: red;
+        font-weight: bold;
+        position: relative;
+      }
+      .breakpoint-active .num::before {
+        content: "●";
+        position: absolute;
+        left: 2px;
+        color: red;
+        font-size: 10px;
+        top: 2px;
+      }
+
+      /* Listes */
+      ul {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+      }
+      li {
+        padding: 4px;
+        border-bottom: 1px solid #eee;
+        font-size: 13px;
+      }
+
+      /* Style spécifique pour les variables */
+      .var-name {
+        color: #d32f2f;
+        font-weight: bold;
+      }
+      .var-val {
+        color: #388e3c;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="toolbar">
+      <button class="btn-start" onclick="startDebugger()">START / RESTART</button>
+      
+      <div style="width: 20px;"></div> <button onclick="cmd('step-over')">Step Over</button>
+      <button onclick="cmd('step')">Step In</button>
+      <button onclick="cmd('continue')">Continue</button>
+      <div style="flex: 1"></div>
+    </div>
+
+    <div id="main">
+      <div id="stack-panel" class="panel">
+        <div class="header">CALL STACK</div>
+        <div class="content"><ul id="stack-list"></ul></div>
+      </div>
+
+      <div id="source-panel" class="panel">
+        <div class="header">SOURCE</div>
+        <div class="content" id="source-code"></div>
+      </div>
+
+      <div id="vars-panel" class="panel">
+        <div class="header">INSPECTOR</div>
+        <div class="content" id="vars-root"></div>
+      </div>
+    </div>
+
+    <div id="console-panel" class="panel">
+      <div class="header" style="background: #444; color: #fff">CONSOLE</div>
+      <div class="content" id="console-out">
+        Cliquez sur START pour lancer le programme...<br />
+      </div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+      const socket = io();
+      let currentSourceFile = "";
+
+      function startDebugger() {
+          console.log("Demande de démarrage...");
+          socket.emit('start');
+      }
+
+      function cmd(action) {
+        console.log("Commande envoyée : " + action);
+        socket.emit("command", action);
+      }
+
+      function addBreak(line) {
+        socket.emit("command", `break ${currentSourceFile} ${line}`);
+      }
+
+      function selectFrame(index) {
+          console.log("Selection frame " + index);
+          socket.emit('command', 'frame ' + index);
+      }
+
+      function renderVariable(v) {
+          if (v.children && v.children.length > 0) {
+              let html = `<details style="margin-left:10px;">
+                            <summary>
+                                <span class="var-name">${v.name}</span> 
+                                <span style="color:#999">(${v.type})</span>
+                            </summary>`;
+              v.children.forEach(child => {
+                  html += renderVariable(child);
+              });
+              html += `</details>`;
+              return html;
+          } else {
+              return `<div style="margin-left:15px;">
+                        <span class="var-name">${v.name}</span> = 
+                        <span class="var-val">${v.value}</span>
+                      </div>`;
+          }
+      }
+
+      // Gestion du redémarrage (Nettoyage de l'UI)
+      socket.on('restarted', () => {
+          document.getElementById("console-out").innerHTML = "--- DÉMARRAGE DU DEBUGGER ---<br>";
+          document.getElementById("stack-list").innerHTML = "";
+          document.getElementById("vars-list").innerHTML = "";
+      });
+
+      socket.on("output", (msg) => {
+        const consoleDiv = document.getElementById("console-out");
+        const logLine = document.createElement("div");
+        logLine.textContent = "> " + msg;
+        consoleDiv.appendChild(logLine);
+        consoleDiv.scrollTop = consoleDiv.scrollHeight;
+      });
+
+      socket.on("state", (data) => {
+        console.log("State:", data);
+
+        // Code source
+        if (data.sourceCode && data.filename !== currentSourceFile) {
+            currentSourceFile = data.filename;
+            const sourceDiv = document.getElementById('source-code');
+            let html = "";
+            
+            data.sourceCode.forEach((txt, i) => {
+                let lineNum = i + 1;
+                let safeTxt = txt.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+                
+                html += `<div class="line" id="line-${lineNum}">
+                            <div class="num" onclick="addBreak(${lineNum})">${lineNum}</div>
+                            <div class="code">${safeTxt}</div>
+                         </div>`;
+            });
+            sourceDiv.innerHTML = html;
+            
+            document.querySelector('#source-panel .header').innerText = "SOURCE: " + data.filename;
+        }
+
+        // CALL STACK
+        const stackList = document.getElementById("stack-list");
+        stackList.innerHTML = "";
+        if (data.stack) {
+          data.stack.forEach((frame) => {
+            const li = document.createElement("li");
+            li.style.cursor = "pointer"; // Curseur main
+            li.innerHTML = `<b>${frame.method}</b> : ${frame.line}`;
+            
+            li.onclick = () => selectFrame(frame.index);
+            
+            stackList.appendChild(li);
+          });
+        }
+
+        //INSPECTOR 
+        const varsRoot = document.getElementById("vars-root");
+        varsRoot.innerHTML = "";
+        if (data.variables && data.variables.length > 0) {
+          data.variables.forEach((v) => {
+             // On utilise innerHTML += ou appendChild
+             const div = document.createElement("div");
+             div.innerHTML = renderVariable(v);
+             varsRoot.appendChild(div);
+          });
+        }
+
+        // Breakpoints
+        document
+          .querySelectorAll(".breakpoint-active")
+          .forEach((el) => el.classList.remove("breakpoint-active"));
+
+        if (data.breakpoints) {
+          data.breakpoints.forEach((line) => {
+            const lineDiv = document.getElementById(`line-${line}`);
+            if (lineDiv) {
+              lineDiv.classList.add("breakpoint-active");
+            }
+          });
+        }
+
+        // Highlight
+        document
+          .querySelectorAll(".active-line")
+          .forEach((el) => el.classList.remove("active-line"));
+          
+        if (data.line) {
+          const lineDiv = document.getElementById(`line-${data.line}`);
+          if (lineDiv) {
+            lineDiv.classList.add("active-line");
+            lineDiv.scrollIntoView({ block: "center", behavior: "smooth" });
+          }
+        }
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,8 @@
+Breakpoint ajouté à dbg.JDISimpleDebuggee:22
+continue execution
+Current frame: dbg.Somme.<init>:7
+Breakpoint ajouté à dbg.Somme:13
+continue execution
+Current frame: dbg.JDISimpleDebuggee.printPower:22
+Current frame: dbg.JDISimpleDebuggee.main:10
+Current frame: dbg.Somme.makeSome:13
