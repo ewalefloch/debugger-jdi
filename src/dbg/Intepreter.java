@@ -44,6 +44,8 @@ public class Intepreter {
         commandMap.put("break-once", new BreakOnceCommand(debugger));
         commandMap.put("break-on-count", new BreakOnCountCommand(debugger));
         commandMap.put("break-before-method-call", new BreakBeforeMethodCallCommand(debugger));
+        commandMap.put("jump", new JumpCommand(debugger));
+
 
 
     }

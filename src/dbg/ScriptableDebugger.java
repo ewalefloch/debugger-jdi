@@ -9,6 +9,7 @@ import com.sun.jdi.event.*;
 import com.sun.jdi.request.BreakpointRequest;
 import com.sun.jdi.request.ClassPrepareRequest;
 import com.sun.jdi.Location;
+import com.sun.jdi.request.StepRequest;
 import dbg.command.*;
 import dbg.log.Logger;
 import dbg.model.ContextData;
@@ -30,6 +31,12 @@ public class ScriptableDebugger {
     private VirtualMachine vm;
     private Event currentEvent;
     private Intepreter intepreter;
+
+    //TTQ
+    private int stepCount = 0;
+    private int targetStep = -1;
+    private boolean isReplaying = false;
+    private boolean isRecording = true;
 
     public VirtualMachine connectAndLaunchVM() throws IOException, IllegalConnectorArgumentsException, VMStartException {
         LaunchingConnector launchingConnector = Bootstrap.virtualMachineManager().defaultConnector();
@@ -53,15 +60,6 @@ public class ScriptableDebugger {
             vm = connectAndLaunchVM();
             enableClassPrepareRequest(vm);
             startDebugger();
-        } catch (IOException e) {
-            e.printStackTrace();
-        } catch (IllegalConnectorArgumentsException e) {
-            e.printStackTrace();
-        } catch (VMStartException e) {
-            e.printStackTrace();
-            System.out.println(e.toString());
-        } catch (VMDisconnectedException e) {
-            Logger.log("Virtual Machine is disconnected: " + e.toString());
         } catch (Exception e) {
             e.printStackTrace();
         }
@@ -73,65 +71,148 @@ public class ScriptableDebugger {
         classPrepareRequest.enable();
     }
 
-    public void startDebugger() throws VMDisconnectedException, InterruptedException, AbsentInformationException {
-        // On instancie le modèle UNE SEULE FOIS au début
-        DebugModel model = new DebugModel();
+    public void restart() {
+        System.out.println("--- RESTARTING VM ---");
+        try {
+            if (vm != null) {
+                try {
+                    vm.exit(0);
+                } catch (VMDisconnectedException e) {
+                    //ignore
+                } catch (Exception e) {
+                    e.printStackTrace();
+                }
+            }
+            stepCount = 0;
+            isRecording = false;
+            vm = connectAndLaunchVM();
+            enableClassPrepareRequest(vm);
+            startDebugger();
 
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    public void startDebugger() throws VMDisconnectedException, InterruptedException, AbsentInformationException {
+        DebugModel model = new DebugModel();
         EventSet eventSet = null;
         intepreter = new Intepreter(this);
 
         while ((eventSet = vm.eventQueue().remove()) != null) {
             for (Event event : eventSet) {
-
-                if (event instanceof VMDisconnectEvent) {
-                    System.out.println("=== Fin du programme cible ===");
-                    InputStreamReader reader = new InputStreamReader(vm.process().getInputStream());
-                    OutputStreamWriter writer = new OutputStreamWriter(System.out);
-                    try {
-                        reader.transferTo(writer);
-                        writer.flush();
-                    } catch (IOException e) {
-                        Logger.log("Target VM input stream reading error.");
+                try {
+                    if (event instanceof VMDisconnectEvent) {
+                        waitForPostMortemCommand(model);
+                        System.out.println("=== Fin du programme cible ===");
+                        InputStreamReader reader = new InputStreamReader(vm.process().getInputStream());
+                        OutputStreamWriter writer = new OutputStreamWriter(System.out);
+                        try {
+                            reader.transferTo(writer);
+                            writer.flush();
+                        } catch (IOException e) {
+                            Logger.log("Target VM input stream reading error.");
+                        }
+                        Logger.saveLogFile();
+                        return;
                     }
-                    Logger.saveLogFile();
+
+                    if (event instanceof ClassPrepareEvent) {
+                        ClassPrepareEvent classPrep = (ClassPrepareEvent) event;
+                        ReferenceType refType = classPrep.referenceType();
+                        Method mainMethod = refType.methodsByName("main").getFirst();
+                        if (mainMethod != null) {
+                            BreakpointRequest bpReq = vm.eventRequestManager().createBreakpointRequest(mainMethod.location());
+                            bpReq.enable();
+                        }
+                    }
+
+                    if (event instanceof StepEvent) {
+                        stepCount++;
+                        vm.eventRequestManager().deleteEventRequest(event.request());
+                        if (isRecording){
+                            requestStep(((StepEvent) event).thread());
+                        }
+                    }
+
+                    if (event instanceof BreakpointEvent && isRecording) {
+                        BreakpointEvent bpEvent = (BreakpointEvent) event;
+                        bpEvent.request().disable();
+                        if (isRecording) {
+                            requestStep(bpEvent.thread());
+                        }
+                    }
+
+                    if (event instanceof LocatableEvent && !isRecording) {
+                        currentEvent = event;
+                        model.setContext(vm, (LocatableEvent) currentEvent);
+                        refreshModelState(model);
+                        if ((targetStep != -1 && stepCount < targetStep)) {
+                            isReplaying = true;
+                            requestStep(((LocatableEvent) event).thread());
+                        } else {
+                            if (isReplaying) {
+                                System.out.println("Parcours terminé ! Arrivé au step " + stepCount);
+                                isReplaying = false;
+                                targetStep = -1;
+                            }
+                        }
+                        if (!isReplaying){
+                            processCommand(model);
+                        }
+                    }
+
+                    if (event instanceof BreakpointEvent && !isRecording) {
+                        BreakpointRequest bpReq = (BreakpointRequest) event.request();
+                        if (bpReq.getProperty("break-once") != null) {
+                            vm.eventRequestManager().deleteEventRequest(bpReq);
+                        }
+                    }
+
+                    vm.resume();
+                }catch (VMDisconnectedException e){
+                    System.out.println("VM Déconnectée (Exception). Total steps: " + stepCount);
+                    waitForPostMortemCommand(model);
                     return;
                 }
-
-                if (event instanceof ClassPrepareEvent) {
-                    // On passe le modèle pour enregistrer les breakpoints dedans
-                    setBreakPoint(debugClass.getName(), 6, model);
-                }
-
-                if (event instanceof StepEvent) {
-                    vm.eventRequestManager().deleteEventRequest(event.request());
-                }
-
-                if (event instanceof LocatableEvent) {
-                    currentEvent = event;
-
-                    model.setContext(vm, (LocatableEvent) currentEvent);
-
-                    refreshModelState(model);
-
-                    processCommand(model);
-                }
-
-                if (event instanceof BreakpointEvent) {
-                    BreakpointRequest bpReq = (BreakpointRequest) event.request();
-                    if (bpReq.getProperty("break-once") != null) {
-                        vm.eventRequestManager().deleteEventRequest(bpReq);
-                    }
-                }
-                vm.resume();
             }
         }
+    }
+
+    private void waitForPostMortemCommand(DebugModel model) {
+        System.out.println("Le recording est finis");
+        System.out.println("Il y a " + stepCount + " step" );
+        isRecording=false;
+        processCommand(model);
+    }
+
+    public void requestStep(ThreadReference thread) {
+        StepRequest stepRequest =
+                vm.eventRequestManager().
+                        createStepRequest ( thread,
+                                StepRequest.STEP_MIN,
+                                StepRequest.STEP_INTO);
+
+        stepRequest.addClassExclusionFilter("java.*");
+        stepRequest.addClassExclusionFilter("javax.*");
+        stepRequest.addClassExclusionFilter("sun.*");
+        stepRequest.addClassExclusionFilter("jdk.*");
+
+        stepRequest.enable();
+    }
+
+    public void setTargetStep(int target) {
+        this.targetStep = target;
+    }
+
+    public int getStepCount() {
+        return stepCount;
     }
 
     private void refreshModelState(DebugModel model) {
         try {
             ThreadReference thread = model.getEvent().thread();
             ContextData contextData = model.getContextData();
-            VariableData variableData = model.getVariableData();
 
             if (thread.frameCount() > 0) {
                 contextData.setCallStack(thread.frames());
@@ -204,6 +285,8 @@ public class ScriptableDebugger {
             String className = loc.declaringType().name();
             json.append("\"filename\":\"").append(className).append("\",");
             json.append("\"line\":").append(loc.lineNumber()).append(",");
+
+            json.append("\"stepCount\":").append(stepCount).append(",");
 
             String SOURCE_ROOT = "C:\\Users\\ewanl\\Documents\\COUR\\M2-2025-2026\\Logiciel\\DebbugJDI\\src";
 
@@ -278,7 +361,7 @@ public class ScriptableDebugger {
         }
 
         json.append("}");
-        System.out.println(json.toString());
+        System.out.println(json);
     }
 
     private String getVariableValue(String name, Value value) {

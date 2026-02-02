@@ -16,19 +16,7 @@ public class StepCommand implements Command{
     @Override
     public void execute(DebugModel model, String[] args) {
         LocatableEvent event = (LocatableEvent) debugger.getEvent();
-
-        StepRequest stepRequest =
-                debugger.getVM().eventRequestManager().
-                        createStepRequest ( event.thread(),
-                                StepRequest.STEP_MIN,
-                                StepRequest.STEP_INTO);
-
-        stepRequest.addClassExclusionFilter("java.*");
-        stepRequest.addClassExclusionFilter("javax.*");
-        stepRequest.addClassExclusionFilter("sun.*");
-        stepRequest.addClassExclusionFilter("com.sun.*");
-
-        stepRequest.enable();
+        debugger.requestStep(event.thread());
     }
 
     @Override
