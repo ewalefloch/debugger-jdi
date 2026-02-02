@@ -28,9 +28,8 @@ public class ArgumentsCommand implements Command{
             for (Map.Entry<LocalVariable, Value> entry : values.entrySet()) {
                 Logger.log(entry.getKey().name() + " -> " + entry.getValue());
             }
-
-            model.setCurrentArgs(argsLocal);
-
+            model.getVariableData().setArguments(values);
+            model.getContextData().setCurrentFrame(frame);
         } catch (AbsentInformationException | IncompatibleThreadStateException e) {
             throw new RuntimeException(e);
         }

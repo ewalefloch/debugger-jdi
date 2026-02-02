@@ -25,7 +25,7 @@ public class ReceiverCommand implements Command{
         } catch (IncompatibleThreadStateException e) {
             throw new RuntimeException(e);
         }
-        model.setCurrentReceiver(frame.thisObject());
+        model.getContextData().setCurrentReceiver(frame.thisObject());
     }
 
     @Override

@@ -19,7 +19,7 @@ public class MethodCommand implements Command{
     public void execute(DebugModel model, String[] args) {
             Location location = ((LocatableEvent) debugger.getEvent()).location();
             Logger.log("Method : " +location.method().name());
-            model.setCurrentMethod(location.method().name());
+            model.getContextData().setCurrentMethodName(location.method().name());
     }
 
     @Override

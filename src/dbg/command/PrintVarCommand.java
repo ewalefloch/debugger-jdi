@@ -21,7 +21,7 @@ public class PrintVarCommand implements Command {
         }
 
         String varName = args[1];
-        StackFrame frame = model.getCurrentFrame();
+        StackFrame frame = model.getContextData().getCurrentFrame();
 
         LocalVariable localVariable = null;
 

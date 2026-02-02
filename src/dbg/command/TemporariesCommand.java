@@ -18,7 +18,7 @@ public class TemporariesCommand implements Command{
 
     @Override
     public void execute(DebugModel model, String[] args) {
-        StackFrame frame = model.getCurrentFrame();
+        StackFrame frame = model.getContextData().getCurrentFrame();
         if (frame == null) {
             Logger.log("Pas de frame");
             return;
@@ -30,7 +30,7 @@ public class TemporariesCommand implements Command{
             for (Map.Entry<LocalVariable, Value> entry : values.entrySet()) {
                 Logger.log(entry.getKey().name() + " -> " + entry.getValue());
             }
-            model.setTemporaries(values);
+            model.getVariableData().setTemporaries(values);
         } catch (AbsentInformationException e) {
             throw new RuntimeException(e);
         }

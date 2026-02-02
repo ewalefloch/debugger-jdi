@@ -24,7 +24,7 @@ public class FrameCommand implements Command{
                     + frame.location().declaringType().name() + "."
                     + frame.location().method().name() + ":"
                     + frame.location().lineNumber());
-            model.setCurrentFrame(frame);
+            model.getContextData().setCurrentFrame(frame);
         } catch (IncompatibleThreadStateException e) {
             throw new RuntimeException(e);
         }

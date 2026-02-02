@@ -17,7 +17,7 @@ public class ReceiverVariablesCommand implements Command {
 
     @Override
     public void execute(DebugModel model, String[] args) {
-            ObjectReference thisObject = model.getCurrentReceiver();
+            ObjectReference thisObject = model.getContextData().getCurrentReceiver();
 
             if (thisObject == null) {
                 System.out.println("Pas de variables d'instance ou non init");
@@ -34,7 +34,7 @@ public class ReceiverVariablesCommand implements Command {
             for (Map.Entry<Field, Value> entry : values.entrySet()) {
                 System.out.println("  " + entry.getKey().name() + " -> " + entry.getValue());
             }
-            model.setVariableInstance(values);
+            model.getVariableData().setInstanceVariables(values);
     }
 
     @Override

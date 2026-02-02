@@ -33,7 +33,7 @@ public class BreakpointsCommand implements Command {
                 Logger.log(" -> " + locationStr);
             }
         }
-        model.setBreakpoints(breakpoints);
+        model.getBreakpointData().setBreakpoints(breakpoints);
     }
 
     @Override

@@ -31,7 +31,7 @@ public class SenderCommand implements Command{
             return;
         }
         StackFrame frame = stack.get(1);
-        model.setSender(frame.thisObject());
+        model.getContextData().setSender(frame.thisObject());
     }
 
     @Override

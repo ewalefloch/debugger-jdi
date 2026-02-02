@@ -27,7 +27,7 @@ public class StackCommand implements Command{
                         + "." + frame.location().method().name()
                         + ":" + frame.location().lineNumber());
             }
-            model.setStacks(frames);
+            model.getContextData().setCallStack(frames);
         } catch (IncompatibleThreadStateException e) {
             throw new RuntimeException(e);
         }

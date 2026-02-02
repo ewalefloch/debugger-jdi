@@ -95,7 +95,8 @@ public class ScriptableDebugger {
                 }
                 if (event instanceof LocatableEvent){
                     currentEvent = event;
-                    DebugModel model = new DebugModel(vm, (LocatableEvent) currentEvent);
+                    DebugModel model = new DebugModel();
+                    model.setContext(vm, (LocatableEvent) currentEvent);
                     processCommand(model);
                 }
 
