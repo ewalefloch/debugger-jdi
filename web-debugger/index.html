@@ -2,7 +2,7 @@
 <html>
   <head>
     <meta charset="UTF-8" />
-    <title>Simple JDI Debugger</title>
+    <title>JDI Time-Travel Debugger</title>
     <style>
       /* 1. LAYOUT GLOBAL */
       body {
@@ -10,35 +10,47 @@
         height: 100vh;
         display: flex;
         flex-direction: column;
-        font-family: monospace;
-        background: #eee;
+        font-family: 'Segoe UI', monospace; /* Police plus moderne */
+        background: #f0f0f0;
       }
 
       /* Barre de boutons */
       #toolbar {
         padding: 10px;
-        background: #333;
+        background: #2d2d2d;
         display: flex;
         gap: 10px;
-      }
-      button {
-        padding: 8px 16px;
-        cursor: pointer;
-        font-weight: bold;
-        background: #ddd;
-        border: none;
-      }
-      button:hover {
-        background: #fff;
+        align-items: center;
+        color: white;
       }
       
-      /* Style spécifique pour le bouton START */
-      button.btn-start {
-          background-color: #4CAF50; /* Vert */
-          color: white;
+      button {
+        padding: 6px 12px;
+        cursor: pointer;
+        font-weight: 600;
+        border-radius: 4px;
+        border: 1px solid #555;
+        background: #e0e0e0;
+        transition: all 0.2s;
       }
-      button.btn-start:hover {
-          background-color: #45a049;
+      button:hover { background: #fff; }
+
+      /* Bouton START spécifique */
+      button.btn-start {
+          background-color: #2e7d32;
+          color: white;
+          border: none;
+      }
+      button.btn-start:hover { background-color: #1b5e20; }
+
+      /* Status (Step counter) */
+      #status-display {
+          margin-left: auto;
+          font-family: monospace;
+          background: #000;
+          padding: 5px 10px;
+          border-radius: 4px;
+          color: #00e676;
       }
 
       /* Conteneur principal */
@@ -46,280 +58,312 @@
         flex: 1;
         display: flex;
         overflow: hidden;
+        border-top: 1px solid #444;
       }
 
       .panel {
-        border: 1px solid #ccc;
         background: white;
         overflow: auto;
         display: flex;
         flex-direction: column;
+        border-right: 1px solid #ccc;
       }
       .header {
-        background: #ddd;
-        padding: 5px;
+        background: #e0e0e0;
+        padding: 8px;
+        font-size: 0.85rem;
         font-weight: bold;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
         border-bottom: 1px solid #ccc;
+        color: #444;
       }
       .content {
-        padding: 5px;
+        padding: 0;
         flex: 1;
+        overflow-y: auto;
       }
 
-      /* Tailles des panneaux */
-      #stack-panel {
-        width: 20%;
-        border-right: none;
-      }
-      #source-panel {
-        flex: 1;
-        background: #f9f9f9;
-      }
-      #vars-panel {
-        width: 20%;
-        border-left: none;
-      }
-
-      /* Console */
-      #console-panel {
-        height: 150px;
-        background: #222;
-        color: #0f0;
-        border-top: 2px solid #555;
-      }
+      /* Panneaux */
+      #stack-panel { width: 250px; }
+      #source-panel { flex: 1; background: #fafafa; }
+      #console-panel { height: 120px; background: #1e1e1e; color: #ddd; border-top: 2px solid #444; font-family: monospace; padding: 5px; overflow-y: auto;}
+      #right-column { width: 450px; display: flex; flex-direction: column; border-left: 1px solid #ccc; }
+      #vars-panel { height: 50%; border-bottom: 1px solid #ccc; border-right: none;}
+      #history-panel { height: 50%; background: #fffbe6; border-right: none;}
 
       /* Code Source */
-      .line {
-        display: flex;
-      }
+      .line { display: flex; font-family: 'Consolas', monospace; font-size: 13px; line-height: 1.5; }
+      .line:hover { background-color: #f5f5f5; }
       .num {
-        width: 30px;
-        color: #888;
+        width: 40px;
+        color: #999;
         text-align: right;
         padding-right: 10px;
-        cursor: pointer;
+        background: #f0f0f0;
+        border-right: 1px solid #ddd;
         user-select: none;
+        cursor: pointer;
       }
-      .num:hover {
-        color: red;
-        font-weight: bold;
-      }
-      .code {
-        white-space: pre;
-      }
+      .code { padding-left: 10px; white-space: pre; color: #333; }
 
-      /* Ligne active */
-      .active-line {
-        background: #ffeb3b;
-        width: 100%;
-      }
+      /* États du code */
+      .active-line { background: #fff59d !important; } /* Jaune pâle */
+      .breakpoint-active .num { background: #ffcdd2; color: #d32f2f; font-weight: bold; }
 
-      /* Breakpoint (Point rouge) */
-      .breakpoint-active .num {
-        color: red;
-        font-weight: bold;
-        position: relative;
-      }
-      .breakpoint-active .num::before {
-        content: "●";
-        position: absolute;
-        left: 2px;
-        color: red;
-        font-size: 10px;
-        top: 2px;
-      }
+      /* Stack List */
+      ul { list-style: none; padding: 0; margin: 0; }
+      li { padding: 8px 10px; border-bottom: 1px solid #eee; font-size: 13px; cursor: pointer; }
+      li:hover { background: #f5f5f5; }
+      li.selected-frame { background: #e3f2fd; border-left: 4px solid #2196f3; }
 
-      /* Listes */
-      ul {
-        list-style: none;
-        padding: 0;
-        margin: 0;
-      }
-      li {
-        padding: 4px;
-        border-bottom: 1px solid #eee;
-        font-size: 13px;
-      }
+      /* Inspecteur de variables */
+      .var-item { padding: 4px 8px; font-family: monospace; font-size: 13px; border-bottom: 1px dashed #eee; display: flex; align-items: center; justify-content: space-between;}
+      .var-name { color: #800000; font-weight: bold; }
+      .var-val { color: #2e7d32; }
+      .var-type { color: #666; font-size: 0.9em; margin-left: 5px; }
+      
+      /* Tableau Historique */
+      .hist-item { display: flex; align-items: center; justify-content: space-between; padding: 5px; border-bottom: 1px solid #eee; font-size: 12px; }
+      .hist-val { font-family: monospace; color: #d32f2f; font-weight: bold;}
+      .btn-jump { font-size: 10px; padding: 3px 8px; background: #ff9800; color: white; border: none; border-radius: 4px; cursor: pointer;}
+      .btn-jump:hover { background: #f57c00; }
 
-      /* Style spécifique pour les variables */
-      .var-name {
-        color: #d32f2f;
-        font-weight: bold;
+      /* Bouton History */
+      .btn-history {
+          font-size: 10px;
+          padding: 2px 6px;
+          background: #673ab7;
+          color: white;
+          border: none;
+          border-radius: 10px;
+          cursor: pointer;
+          margin-left: 10px;
       }
-      .var-val {
-        color: #388e3c;
-      }
+      .btn-history:hover { background: #512da8; }
+
     </style>
   </head>
   <body>
     <div id="toolbar">
-      <button class="btn-start" onclick="startDebugger()">START / RESTART</button>
+      <button class="btn-start" onclick="startDebugger()">START & RESTART</button>
+      <div style="width: 1px; height: 20px; background: #555; margin: 0 10px;"></div>
       
-      <div style="width: 20px;"></div> <button onclick="cmd('step-over')">Step Over</button>
-      <button onclick="cmd('step')">Step In</button>
+      <button onclick="cmd('step-over')">Over</button>
+      <button onclick="cmd('step')">Into</button>
       <button onclick="cmd('continue')">Continue</button>
-      <div style="flex: 1"></div>
+    
+
+      <div id="status-display">NOT CONNECTED</div>
     </div>
 
     <div id="main">
       <div id="stack-panel" class="panel">
-        <div class="header">CALL STACK</div>
+        <div class="header">Call Stack</div>
         <div class="content"><ul id="stack-list"></ul></div>
       </div>
 
       <div id="source-panel" class="panel">
-        <div class="header">SOURCE</div>
+        <div class="header" id="source-header">Source Code</div>
         <div class="content" id="source-code"></div>
       </div>
 
-      <div id="vars-panel" class="panel">
-        <div class="header">INSPECTOR</div>
-        <div class="content" id="vars-root"></div>
+      <div id="right-column">
+          <div id="vars-panel" class="panel">
+            <div class="header">Variables Inspector</div>
+            <div class="content" id="vars-list"></div>
+          </div>
+          <div id="history-panel" class="panel">
+            <div class="header" id="history-header">Variable History :</div>
+            <div class="content" id="history-list" style="padding:5px;">
+                <div style="color:#999; text-align:center; margin-top:20px;">
+                    Cliquez sur le bouton "Hist" d'une variable<br>pour voir son évolution.
+                </div>
+            </div>
+          </div>
       </div>
     </div>
+    </div>
 
-    <div id="console-panel" class="panel">
-      <div class="header" style="background: #444; color: #fff">CONSOLE</div>
-      <div class="content" id="console-out">
-        Cliquez sur START pour lancer le programme...<br />
-      </div>
+    <div id="console-panel">
+       > Console ready.
     </div>
 
     <script src="/socket.io/socket.io.js"></script>
     <script>
       const socket = io();
       let currentSourceFile = "";
+      let currentStepTotal = 0;
 
+
+      // --- COMMANDES ---
       function startDebugger() {
-          console.log("Demande de démarrage...");
+          log("Lancement de l'enregistrement...");
           socket.emit('start');
       }
 
       function cmd(action) {
-        console.log("Commande envoyée : " + action);
-        socket.emit("command", action);
+          socket.emit("command", action);
+      }
+
+      function showHistory(varKey) {
+        console.log("variable-history", varKey.trim());
+        socket.emit("command", "variable-history " + varKey.trim());
+      }
+
+      function jumpTo(step) {
+          socket.emit("command", "jump " + step);
+      }
+      
+      function selectFrame(index) {
+          socket.emit('command', 'frame ' + index);
       }
 
       function addBreak(line) {
         socket.emit("command", `break ${currentSourceFile} ${line}`);
       }
 
-      function selectFrame(index) {
-          console.log("Selection frame " + index);
-          socket.emit('command', 'frame ' + index);
+      // --- AFFICHAGE ---
+      function log(msg) {
+          const consoleDiv = document.getElementById("console-panel");
+          consoleDiv.innerHTML += `<div>> ${msg}</div>`;
+          consoleDiv.scrollTop = consoleDiv.scrollHeight;
       }
 
-      function renderVariable(v) {
+      // Rendu récursif
+      function renderVariable(v) {         
+          let content = "";
+          
           if (v.children && v.children.length > 0) {
-              let html = `<details style="margin-left:10px;">
-                            <summary>
+              let childHtml = "";
+              v.children.forEach(c => childHtml += renderVariable(c));
+              
+              content = `<details style="margin-left:5px;">
+                            <summary style="cursor:pointer">
                                 <span class="var-name">${v.name}</span> 
-                                <span style="color:#999">(${v.type})</span>
-                            </summary>`;
-              v.children.forEach(child => {
-                  html += renderVariable(child);
-              });
-              html += `</details>`;
-              return html;
-          } else {
-              return `<div style="margin-left:15px;">
-                        <span class="var-name">${v.name}</span> = 
-                        <span class="var-val">${v.value}</span>
-                      </div>`;
+                                <span class="var-type">(${v.type})</span>
+                                <button class="btn-history" onclick="showHistory('${v.name}')">Hist</button>
+                            </summary>
+                            ${childHtml}
+                         </details>`;
+          } else {              
+              content = `<div class="var-item">
+                            <div>
+                                <span class="var-name">${v.name}</span> = 
+                                <span class="var-val">${v.value}</span>
+                            </div>
+                            <button class="btn-history" onclick="showHistory('${v.name}')">Hist</button>
+                         </div>`;
           }
+          return content;
       }
 
-      // Gestion du redémarrage (Nettoyage de l'UI)
-      socket.on('restarted', () => {
-          document.getElementById("console-out").innerHTML = "--- DÉMARRAGE DU DEBUGGER ---<br>";
-          document.getElementById("stack-list").innerHTML = "";
-          document.getElementById("vars-list").innerHTML = "";
-      });
+      function updateHistoryPanel(history) {
+        console.log("Updating history panel with data:", history);
+          const container = document.getElementById("history-list");
 
-      socket.on("output", (msg) => {
-        const consoleDiv = document.getElementById("console-out");
-        const logLine = document.createElement("div");
-        logLine.textContent = "> " + msg;
-        consoleDiv.appendChild(logLine);
-        consoleDiv.scrollTop = consoleDiv.scrollHeight;
-      });
+          const header = document.getElementById("history-header");
+          header.innerHTML = `Variable History : ${history.name}`;
+
+          if (!history || history.length === 0) {
+              container.innerHTML = "<div style='padding:10px; color:orange'>Aucun historique trouvé.</div>";
+              return;
+          }
+          
+          let html = "<div style='padding:5px'>";
+          history.histories.forEach(rec => {
+              html += `<div class="hist-item">
+                          <div>Step <b>${rec.step}</b></div>
+                          <div class="hist-val">Class: ${rec.class}</div>
+                          <div class="hist-val">Method: ${rec.method}</div>
+                          <div class="hist-val">Value:${rec.value}</div>
+                          <button class="btn-jump" onclick="jumpTo(${rec.step})">JUMP</button>
+                       </div>`;
+          });
+          html += "</div>";
+          container.innerHTML = html;
+      }
+
+      // --- SOCKET ---
+      socket.on("output", (msg) => log(msg));
 
       socket.on("state", (data) => {
-        console.log("State:", data);
-
-        // Code source
-        if (data.sourceCode && data.filename !== currentSourceFile) {
-            currentSourceFile = data.filename;
-            const sourceDiv = document.getElementById('source-code');
-            let html = "";
-            
-            data.sourceCode.forEach((txt, i) => {
-                let lineNum = i + 1;
-                let safeTxt = txt.replace(/</g, "&lt;").replace(/>/g, "&gt;");
-                
-                html += `<div class="line" id="line-${lineNum}">
-                            <div class="num" onclick="addBreak(${lineNum})">${lineNum}</div>
-                            <div class="code">${safeTxt}</div>
-                         </div>`;
-            });
-            sourceDiv.innerHTML = html;
-            
-            document.querySelector('#source-panel .header').innerText = "SOURCE: " + data.filename;
-        }
-
-        // CALL STACK
-        const stackList = document.getElementById("stack-list");
-        stackList.innerHTML = "";
-        if (data.stack) {
-          data.stack.forEach((frame) => {
-            const li = document.createElement("li");
-            li.style.cursor = "pointer"; // Curseur main
-            li.innerHTML = `<b>${frame.method}</b> : ${frame.line}`;
-            
-            li.onclick = () => selectFrame(frame.index);
-            
-            stackList.appendChild(li);
-          });
-        }
-
-        //INSPECTOR 
-        const varsRoot = document.getElementById("vars-root");
-        varsRoot.innerHTML = "";
-        if (data.variables && data.variables.length > 0) {
-          data.variables.forEach((v) => {
-             // On utilise innerHTML += ou appendChild
-             const div = document.createElement("div");
-             div.innerHTML = renderVariable(v);
-             varsRoot.appendChild(div);
-          });
-        }
-
-        // Breakpoints
-        document
-          .querySelectorAll(".breakpoint-active")
-          .forEach((el) => el.classList.remove("breakpoint-active"));
-
-        if (data.breakpoints) {
-          data.breakpoints.forEach((line) => {
-            const lineDiv = document.getElementById(`line-${line}`);
-            if (lineDiv) {
-              lineDiv.classList.add("breakpoint-active");
-            }
-          });
-        }
-
-        // Highlight
-        document
-          .querySelectorAll(".active-line")
-          .forEach((el) => el.classList.remove("active-line"));
-          
-        if (data.line) {
-          const lineDiv = document.getElementById(`line-${data.line}`);
-          if (lineDiv) {
-            lineDiv.classList.add("active-line");
-            lineDiv.scrollIntoView({ block: "center", behavior: "smooth" });
+          // Mise à jour status
+          if (data.stepTotal !== undefined) {
+              currentStepTotal = data.stepTotal;
+              document.getElementById("status-display").innerText = `Step Total: ${currentStepTotal}`;
           }
-        }
+          
+          // Source Code
+          if (data.sourceCode && data.filename !== currentSourceFile) {
+              currentSourceFile = data.filename;
+              document.getElementById("source-header").innerText = `Source Code: ${data.filename}`;
+              
+              const sourceDiv = document.getElementById('source-code');
+              let html = "";
+              data.sourceCode.forEach((txt, i) => {
+                  let lineNum = i + 1;
+                  let safeTxt = txt.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+                  html += `<div class="line" id="line-${lineNum}">
+                              <div class="num" onclick="addBreak(${lineNum})">${lineNum}</div>
+                              <div class="code">${safeTxt}</div>
+                           </div>`;
+              });
+              sourceDiv.innerHTML = html;
+          }
+
+          // Highlight Line
+          document.querySelectorAll(".active-line").forEach(el => el.classList.remove("active-line"));
+          if (data.line) {
+              const el = document.getElementById(`line-${data.line}`);
+              if (el) {
+                  el.classList.add("active-line");
+                  el.scrollIntoView({block: "center", behavior: "smooth"});
+              }
+          }
+
+          // Stack
+          const stackList = document.getElementById("stack-list");
+          stackList.innerHTML = "";
+          if (data.stack) {
+              data.stack.forEach(frame => {
+                  const li = document.createElement("li");
+                  li.innerHTML = `<div>${frame.method}</div><div style="color:#888;font-size:11px">${frame.line}</div>`;
+                  li.onclick = () => selectFrame(frame.index);
+                  stackList.appendChild(li);
+              });
+          }
+
+          // Variables
+          const varsList = document.getElementById("vars-list");
+          varsList.innerHTML = "";
+          if (data.variables) {
+              data.variables.forEach(v => {
+                  const div = document.createElement("div");
+                  div.innerHTML = renderVariable(v);
+                  varsList.appendChild(div);
+              });
+          }
+
+          //breakpoints
+          document.querySelectorAll(".breakpoint-active")
+                  .forEach(el => el.classList.remove("breakpoint-active"));
+
+          if (data.breakpoints) {
+              data.breakpoints.forEach(line => {
+                  const lineDiv = document.getElementById(`line-${line}`);
+                  if (lineDiv) {
+                      lineDiv.classList.add("breakpoint-active");
+                  }
+              });
+          }
+
+          // History
+          if (data.variableHistory){
+              console.log("Received variable history:", data.variableHistory);
+              updateHistoryPanel(data.variableHistory);
+          }
+
       });
     </script>
   </body>

@@ -7,16 +7,15 @@ public class VariableHistory {
     private final Map<String, String> lastKnownValues = new HashMap<>();
 
     public void updateVariable(String className, String methodName, String varName, String currentValue, int currentStep) {
-        String key = varName;
 
-        String lastValue = lastKnownValues.get(key);
+        String lastValue = lastKnownValues.get(varName);
 
         if (lastValue == null || !lastValue.equals(currentValue)) {
 
-            lastKnownValues.put(key, currentValue);
+            lastKnownValues.put(varName, currentValue);
 
-            historyVariable.computeIfAbsent(key, k -> new ArrayList<>())
-                    .add(new ValueRecord(currentStep, currentValue,className,methodName));
+            historyVariable.computeIfAbsent(varName, k -> new ArrayList<>())
+                    .add(new ValueRecord(currentStep, currentValue,className,methodName,varName));
         }
     }
     public Map<String, String> getLastKnownVariables() {

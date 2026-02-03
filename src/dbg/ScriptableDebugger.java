@@ -9,13 +9,11 @@ import com.sun.jdi.event.*;
 import com.sun.jdi.request.BreakpointRequest;
 import com.sun.jdi.request.ClassPrepareRequest;
 import com.sun.jdi.Location;
+import com.sun.jdi.request.EventRequestManager;
 import com.sun.jdi.request.StepRequest;
 import dbg.command.*;
 import dbg.log.Logger;
-import dbg.model.ContextData;
-import dbg.model.DebugModel;
-import dbg.model.VariableData;
-import dbg.model.VariableHistory;
+import dbg.model.*;
 
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -35,6 +33,7 @@ public class ScriptableDebugger {
 
     //TTQ
     private int stepCount = 0;
+    private int stepCountTotal = 0;
     private int targetStep = -1;
     private boolean isReplaying = false;
     private boolean isRecording = true;
@@ -105,7 +104,12 @@ public class ScriptableDebugger {
             for (Event event : eventSet) {
                 try {
                     if (event instanceof VMDisconnectEvent) {
-                        waitForPostMortemCommand(model);
+                        if (isRecording) {
+                            stepCountTotal = stepCount;
+                            targetStep = 1;
+                            restart();
+                            return;
+                        }
                         System.out.println("=== Fin du programme cible ===");
                         InputStreamReader reader = new InputStreamReader(vm.process().getInputStream());
                         OutputStreamWriter writer = new OutputStreamWriter(System.out);
@@ -117,31 +121,44 @@ public class ScriptableDebugger {
                         }
                         Logger.saveLogFile();
                         return;
+
                     }
 
                     if (event instanceof ClassPrepareEvent) {
                         ClassPrepareEvent classPrep = (ClassPrepareEvent) event;
                         ReferenceType refType = classPrep.referenceType();
-                        Method mainMethod = refType.methodsByName("main").getFirst();
-                        if (mainMethod != null) {
-                            BreakpointRequest bpReq = vm.eventRequestManager().createBreakpointRequest(mainMethod.location());
-                            bpReq.enable();
+                        List<Method> mains = refType.methodsByName("main");
+                        if (!mains.isEmpty()) {
+                            Method mainMethod = mains.get(0);
+                            if (mainMethod != null) {
+                                BreakpointRequest bpReq = vm.eventRequestManager().createBreakpointRequest(mainMethod.location());
+                                bpReq.putProperty("init-main", true);
+                                bpReq.enable();
+                            }
                         }
                     }
 
                     if (event instanceof StepEvent) {
                         vm.eventRequestManager().deleteEventRequest(event.request());
+                        stepCount++;
                         if (isRecording){
                             requestStep(((StepEvent) event).thread());
                             recordVariables(((StepEvent) event).thread());
                         }
-                        stepCount++;
                     }
 
-                    if (event instanceof BreakpointEvent && isRecording) {
-                        BreakpointEvent bpEvent = (BreakpointEvent) event;
-                        bpEvent.request().disable();
-                        if (isRecording) {
+                    if (event instanceof BreakpointEvent bpEvent) {
+                        BreakpointRequest req = (BreakpointRequest) bpEvent.request();
+                        if (req.getProperty("init-main") != null) {
+                            req.disable();
+                            requestStep(bpEvent.thread());
+                        }
+
+                        if (req.getProperty("break-once") != null) {
+                            vm.eventRequestManager().deleteEventRequest(req);
+                        }
+
+                        if (isRecording && req.getProperty("init-main") == null) {
                             requestStep(bpEvent.thread());
                         }
                     }
@@ -165,31 +182,24 @@ public class ScriptableDebugger {
                         }
                     }
 
-                    if (event instanceof BreakpointEvent && !isRecording) {
-                        BreakpointRequest bpReq = (BreakpointRequest) event.request();
-                        if (bpReq.getProperty("break-once") != null) {
-                            vm.eventRequestManager().deleteEventRequest(bpReq);
-                        }
-                    }
-
                     vm.resume();
                 }catch (VMDisconnectedException e){
                     System.out.println("VM Déconnectée (Exception). Total steps: " + stepCount);
-                    waitForPostMortemCommand(model);
                     return;
                 }
             }
         }
     }
 
-    private void waitForPostMortemCommand(DebugModel model) {
-        System.out.println("Le recording est finis");
-        System.out.println("Il y a " + stepCount + " step" );
-        isRecording=false;
-        processCommand(model);
-    }
-
     public void requestStep(ThreadReference thread) {
+        EventRequestManager manager = vm.eventRequestManager();
+        List<StepRequest> oldRequests = manager.stepRequests();
+        for (StepRequest request : oldRequests) {
+            if (request.thread().equals(thread)) {
+                manager.deleteEventRequest(request);
+            }
+        }
+
         StepRequest stepRequest =
                 vm.eventRequestManager().
                         createStepRequest ( thread,
@@ -232,13 +242,18 @@ public class ScriptableDebugger {
         for (ReferenceType targetClass : vm.allClasses()) {
             if (targetClass.name().equals(className)) {
                 try {
-                    Location location = targetClass.locationsOfLine(lineNumber).get(0);
-                    BreakpointRequest bpReq = vm.eventRequestManager().createBreakpointRequest(location);
+                    List<Location> locations = targetClass.locationsOfLine(lineNumber);
 
-                    model.getBreakpointData().addBreakpoint(bpReq);
+                    if (locations != null && !locations.isEmpty()) {
+                        Location location = locations.getFirst();
 
-                    bpReq.enable();
-                    return bpReq;
+                        BreakpointRequest bpReq = vm.eventRequestManager().createBreakpointRequest(location);
+                        model.getBreakpointData().addBreakpoint(bpReq);
+                        bpReq.enable();
+                        return bpReq;
+                    } else {
+                        System.out.println("Impossible de mettre un breakpoint à la ligne " + lineNumber + " : pas de code exécutable.");
+                    }
                 } catch (IndexOutOfBoundsException e) {
                     return null;
                 }
@@ -288,8 +303,7 @@ public class ScriptableDebugger {
             String className = loc.declaringType().name();
             json.append("\"filename\":\"").append(className).append("\",");
             json.append("\"line\":").append(loc.lineNumber()).append(",");
-
-            json.append("\"stepCount\":").append(stepCount).append(",");
+            json.append("\"stepTotal\":\"").append(stepCountTotal).append("\",");
 
             String SOURCE_ROOT = "C:\\Users\\ewanl\\Documents\\COUR\\M2-2025-2026\\Logiciel\\DebbugJDI\\src";
 
@@ -357,7 +371,29 @@ public class ScriptableDebugger {
                     if (i < bpList.size() - 1) json.append(",");
                 }
             }
-            json.append("]");
+            json.append("],");
+
+            //Variable Histoqique
+            json.append("\"variableHistory\":{");
+            if (model.getContextData().getCurrentHistoryVariable() != null){
+                var vhList = model.getContextData().getCurrentHistoryVariable();
+                json.append("\"name\":\"").append(vhList.getFirst().getName()).append("\",");
+                json.append("\"histories\":[");
+                for (int i =0; i < vhList.size();i++){
+                    ValueRecord vhrec = vhList.get(i);
+                    json.append("{");
+                    json.append("\"step\":").append(vhrec.getStep()).append(",");
+                    json.append("\"name\":\"").append(vhrec.getName()).append("\",");
+                    json.append("\"value\":").append(vhrec.getValue()).append(",");
+                    json.append("\"class\":\"").append(vhrec.get_class()).append("\",");
+                    json.append("\"method\":\"").append(vhrec.get_method()).append("\"");
+                    json.append("}");
+                    if (i < vhList.size() - 1) json.append(",");
+                }
+                json.append("]");
+            }
+            json.append("}");
+
 
         } catch (Exception e) {
             // Ignorer

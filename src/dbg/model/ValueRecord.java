@@ -5,12 +5,13 @@ public class ValueRecord {
     private String value;
     private String _class;
     private String _method;
-
-    public ValueRecord(int step, String value, String aClass, String method) {
-        this.step = step;
+    private String name;
+    public ValueRecord(int step, String value, String aClass, String method, String name) {
+        this.step = step-1;
         this.value = value;
         _class = aClass;
         _method = method;
+        this.name = name;
     }
 
     public int getStep() {
@@ -43,5 +44,13 @@ public class ValueRecord {
 
     public void setValue(String value) {
         this.value = value;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public void setName(String name) {
+        this.name = name;
     }
 }

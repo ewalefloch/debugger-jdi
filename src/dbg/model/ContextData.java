@@ -9,7 +9,8 @@ public class ContextData {
     private ObjectReference currentReceiver;
     private ObjectReference sender;
     private String currentMethodName;
-    private List<StackFrame> callStack; // La liste des frames (Stack)
+    private List<StackFrame> callStack;
+    private List<ValueRecord> currentHistoryVariable;
 
     public void clear() {
         this.currentFrame = null;
@@ -34,4 +35,12 @@ public class ContextData {
 
     public List<StackFrame> getCallStack() { return callStack; }
     public void setCallStack(List<StackFrame> callStack) { this.callStack = callStack; }
+
+    public List<ValueRecord> getCurrentHistoryVariable() {
+        return currentHistoryVariable;
+    }
+
+    public void setCurrentHistoryVariable(List<ValueRecord> currentHistoryVariable) {
+        this.currentHistoryVariable = currentHistoryVariable;
+    }
 }

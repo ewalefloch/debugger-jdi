@@ -46,7 +46,7 @@ public class Intepreter {
         commandMap.put("break-before-method-call", new BreakBeforeMethodCallCommand(debugger));
         commandMap.put("jump", new JumpCommand(debugger));
         commandMap.put("variables", new VariableListCommand(debugger));
-        commandMap.put("variables-history", new VariableHistoryListCommand(debugger));
+        commandMap.put("variable-history", new VariableHistoryListCommand(debugger));
 
 
 

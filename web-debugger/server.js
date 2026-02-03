@@ -51,10 +51,11 @@ function launchJava() {
                 } catch (e) {
                     console.error("JSON Error:", e);
                 }
-            } else {
+            } else{
                 console.log("JAVA LOG:", line);
                 io.emit('output', line);
             }
+            
         });
     });
 

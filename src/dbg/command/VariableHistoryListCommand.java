@@ -21,7 +21,7 @@ public class VariableHistoryListCommand implements Command {
 
         String varKey = args[1];
         var records = debugger.getVariableHistory().getRecordsFor(varKey);
-
+        model.getContextData().setCurrentHistoryVariable(records);
         if (records.isEmpty()) {
             System.out.println("Aucun historique trouvé pour : " + varKey);
         } else {
