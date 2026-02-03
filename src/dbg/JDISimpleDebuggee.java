@@ -6,6 +6,7 @@ public class JDISimpleDebuggee {
         String description = "Simple power printer";
         System.out.println(description + " -- starting");
         int x = 40;
+        x = x*2;
         int power = 2;
         printPower(x, power);
     }

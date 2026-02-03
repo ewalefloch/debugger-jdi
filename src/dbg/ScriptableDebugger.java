@@ -15,6 +15,7 @@ import dbg.log.Logger;
 import dbg.model.ContextData;
 import dbg.model.DebugModel;
 import dbg.model.VariableData;
+import dbg.model.VariableHistory;
 
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -37,6 +38,7 @@ public class ScriptableDebugger {
     private int targetStep = -1;
     private boolean isReplaying = false;
     private boolean isRecording = true;
+    private final VariableHistory variableHistory = new VariableHistory();
 
     public VirtualMachine connectAndLaunchVM() throws IOException, IllegalConnectorArgumentsException, VMStartException {
         LaunchingConnector launchingConnector = Bootstrap.virtualMachineManager().defaultConnector();
@@ -128,11 +130,12 @@ public class ScriptableDebugger {
                     }
 
                     if (event instanceof StepEvent) {
-                        stepCount++;
                         vm.eventRequestManager().deleteEventRequest(event.request());
                         if (isRecording){
                             requestStep(((StepEvent) event).thread());
+                            recordVariables(((StepEvent) event).thread());
                         }
+                        stepCount++;
                     }
 
                     if (event instanceof BreakpointEvent && isRecording) {
@@ -404,5 +407,34 @@ public class ScriptableDebugger {
 
     public Event getEvent() {
         return this.currentEvent;
+    }
+
+    public VariableHistory getVariableHistory() {
+        return variableHistory;
+    }
+
+    private void recordVariables(ThreadReference thread) {
+        try {
+            if (thread.frameCount() > 0) {
+                StackFrame frame = thread.frame(0);
+                Location loc = frame.location();
+                String className = loc.declaringType().name();
+                String methodName = loc.method().name();
+
+                List<LocalVariable> visibleVars = frame.visibleVariables();
+                Map<LocalVariable, Value> values = frame.getValues(visibleVars);
+
+                for (Map.Entry<LocalVariable, Value> entry : values.entrySet()) {
+                    LocalVariable var = entry.getKey();
+                    Value value = entry.getValue();
+                    String valueString = (value != null) ? value.toString() : "null";
+
+                    variableHistory.updateVariable(className, methodName, var.name(),valueString,stepCount);
+                }
+            }
+        } catch (AbsentInformationException e) {
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
     }
 }
