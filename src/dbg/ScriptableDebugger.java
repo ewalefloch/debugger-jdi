@@ -6,14 +6,15 @@ import com.sun.jdi.connect.IllegalConnectorArgumentsException;
 import com.sun.jdi.connect.LaunchingConnector;
 import com.sun.jdi.connect.VMStartException;
 import com.sun.jdi.event.*;
-import com.sun.jdi.request.BreakpointRequest;
-import com.sun.jdi.request.ClassPrepareRequest;
+import com.sun.jdi.request.*;
 import com.sun.jdi.Location;
-import com.sun.jdi.request.EventRequestManager;
-import com.sun.jdi.request.StepRequest;
-import dbg.command.*;
 import dbg.log.Logger;
 import dbg.model.*;
+import dbg.model.method.MethodHistory;
+import dbg.model.method.MethodRecord;
+import dbg.model.variable.ValueRecord;
+import dbg.model.variable.VariableData;
+import dbg.model.variable.VariableHistory;
 
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -30,6 +31,7 @@ public class ScriptableDebugger {
     private VirtualMachine vm;
     private Event currentEvent;
     private Intepreter intepreter;
+    private final DebugModel model = new DebugModel();
 
     //TTQ
     private int stepCount = 0;
@@ -38,6 +40,7 @@ public class ScriptableDebugger {
     private boolean isReplaying = false;
     private boolean isRecording = true;
     private final VariableHistory variableHistory = new VariableHistory();
+    private final MethodHistory methodHistory = new MethodHistory();
 
     public VirtualMachine connectAndLaunchVM() throws IOException, IllegalConnectorArgumentsException, VMStartException {
         LaunchingConnector launchingConnector = Bootstrap.virtualMachineManager().defaultConnector();
@@ -60,6 +63,7 @@ public class ScriptableDebugger {
         try {
             vm = connectAndLaunchVM();
             enableClassPrepareRequest(vm);
+            enableMethodEntryRequest(vm);
             startDebugger();
         } catch (Exception e) {
             e.printStackTrace();
@@ -70,6 +74,14 @@ public class ScriptableDebugger {
         ClassPrepareRequest classPrepareRequest = vm.eventRequestManager().createClassPrepareRequest();
         classPrepareRequest.addClassFilter(debugClass.getName());
         classPrepareRequest.enable();
+    }
+
+    public void enableMethodEntryRequest(VirtualMachine vm){
+        MethodEntryRequest methodEntryRequest = vm.eventRequestManager().createMethodEntryRequest();
+
+        methodEntryRequest.addClassFilter("dbg.test.*");
+        methodEntryRequest.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
+        methodEntryRequest.enable();
     }
 
     public void restart() {
@@ -96,7 +108,6 @@ public class ScriptableDebugger {
     }
 
     public void startDebugger() throws VMDisconnectedException, InterruptedException, AbsentInformationException {
-        DebugModel model = new DebugModel();
         EventSet eventSet = null;
         intepreter = new Intepreter(this);
 
@@ -138,10 +149,14 @@ public class ScriptableDebugger {
                         }
                     }
 
+                    if (event instanceof MethodEntryEvent meEvent && isRecording){
+                        recordMethod(meEvent.thread());
+                    }
+
                     if (event instanceof StepEvent) {
                         vm.eventRequestManager().deleteEventRequest(event.request());
                         stepCount++;
-                        if (isRecording){
+                        if (isRecording) {
                             requestStep(((StepEvent) event).thread());
                             recordVariables(((StepEvent) event).thread());
                         }
@@ -177,13 +192,13 @@ public class ScriptableDebugger {
                                 targetStep = -1;
                             }
                         }
-                        if (!isReplaying){
+                        if (!isReplaying) {
                             processCommand(model);
                         }
                     }
 
                     vm.resume();
-                }catch (VMDisconnectedException e){
+                } catch (VMDisconnectedException e) {
                     System.out.println("VM Déconnectée (Exception). Total steps: " + stepCount);
                     return;
                 }
@@ -202,7 +217,7 @@ public class ScriptableDebugger {
 
         StepRequest stepRequest =
                 vm.eventRequestManager().
-                        createStepRequest ( thread,
+                        createStepRequest(thread,
                                 StepRequest.STEP_MIN,
                                 StepRequest.STEP_INTO);
 
@@ -304,6 +319,7 @@ public class ScriptableDebugger {
             json.append("\"filename\":\"").append(className).append("\",");
             json.append("\"line\":").append(loc.lineNumber()).append(",");
             json.append("\"stepTotal\":\"").append(stepCountTotal).append("\",");
+            json.append("\"stepCount\":\"").append(stepCount).append("\",");
 
             String SOURCE_ROOT = "C:\\Users\\ewanl\\Documents\\COUR\\M2-2025-2026\\Logiciel\\DebbugJDI\\src";
 
@@ -373,18 +389,22 @@ public class ScriptableDebugger {
             }
             json.append("],");
 
-            //Variable Histoqique
+            // Variables
             json.append("\"variableHistory\":{");
-            if (model.getContextData().getCurrentHistoryVariable() != null){
+            if (model.getContextData().getCurrentHistoryVariable() != null && !model.getContextData().getCurrentHistoryVariable().isEmpty()) {
                 var vhList = model.getContextData().getCurrentHistoryVariable();
                 json.append("\"name\":\"").append(vhList.getFirst().getName()).append("\",");
                 json.append("\"histories\":[");
-                for (int i =0; i < vhList.size();i++){
+                for (int i = 0; i < vhList.size(); i++) {
                     ValueRecord vhrec = vhList.get(i);
                     json.append("{");
                     json.append("\"step\":").append(vhrec.getStep()).append(",");
                     json.append("\"name\":\"").append(vhrec.getName()).append("\",");
-                    json.append("\"value\":").append(vhrec.getValue()).append(",");
+
+                    String rawValue = vhrec.getValue();
+                    String safeValue = (rawValue == null) ? "null" : rawValue.replace("\\", "\\\\").replace("\"", "'");
+                    json.append("\"value\":\"").append(safeValue).append("\",");
+
                     json.append("\"class\":\"").append(vhrec.get_class()).append("\",");
                     json.append("\"method\":\"").append(vhrec.get_method()).append("\"");
                     json.append("}");
@@ -392,7 +412,40 @@ public class ScriptableDebugger {
                 }
                 json.append("]");
             }
-            json.append("}");
+            json.append("},");
+
+            //Call Method
+            json.append("\"methodHistory\":[");
+
+            MethodHistory methodHistoryObj = model.getContextData().getCurrentHistoryMethodCall();
+
+            if (methodHistoryObj != null) {
+                Map<String, List<MethodRecord>> map = methodHistoryObj.getAllhistoryMethod();
+
+                int methodCount = 0;
+                for (Map.Entry<String, List<MethodRecord>> entry : map.entrySet()) {
+                    String methodName = entry.getKey();
+                    List<MethodRecord> records = entry.getValue();
+
+                    json.append("{");
+                    json.append("\"name\":\"").append(methodName).append("\",");
+                    json.append("\"histories\":[");
+
+                    for (int i = 0; i < records.size(); i++) {
+                        MethodRecord rec = records.get(i);
+                        json.append("{");
+                        json.append("\"step\":").append(rec.getStep()).append(",");
+                        json.append("\"nameMethod\":\"").append(rec.getNameMethod()).append("\"");
+                        json.append("}");
+
+                        if (i < records.size() - 1) json.append(",");
+                    }
+                    json.append("]}");
+                    if (methodCount < map.size() - 1) json.append(",");
+                    methodCount++;
+                }
+            }
+            json.append("]");
 
 
         } catch (Exception e) {
@@ -445,12 +498,19 @@ public class ScriptableDebugger {
         return this.currentEvent;
     }
 
+    public MethodHistory getMethodHistory() {
+        return methodHistory;
+    }
+
     public VariableHistory getVariableHistory() {
         return variableHistory;
     }
 
     private void recordVariables(ThreadReference thread) {
         try {
+            if (!thread.isSuspended()) {
+                return;
+            }
             if (thread.frameCount() > 0) {
                 StackFrame frame = thread.frame(0);
                 Location loc = frame.location();
@@ -465,10 +525,28 @@ public class ScriptableDebugger {
                     Value value = entry.getValue();
                     String valueString = (value != null) ? value.toString() : "null";
 
-                    variableHistory.updateVariable(className, methodName, var.name(),valueString,stepCount);
+                    variableHistory.updateVariable(className, methodName, var.name(), valueString, stepCount);
                 }
             }
         } catch (AbsentInformationException e) {
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void recordMethod(ThreadReference thread) {
+        try {
+            if (!thread.isSuspended()) {
+                return;
+            }
+            if (thread.frameCount() > 0) {
+                StackFrame frame = thread.frame(0);
+                Location loc = frame.location();
+
+                String methodName = loc.method().name();
+
+                methodHistory.updateMethod(methodName, stepCount);
+            }
         } catch (Exception e) {
             e.printStackTrace();
         }

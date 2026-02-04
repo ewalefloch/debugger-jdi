@@ -1,5 +1,7 @@
 package dbg;
 
+import dbg.test.JDISimpleDebuggee;
+
 public class JDISimpleDebugger {
     public static void main(String[] args) throws Exception {
 

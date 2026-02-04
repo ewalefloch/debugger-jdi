@@ -2,6 +2,9 @@ package dbg.model;
 
 import com.sun.jdi.VirtualMachine;
 import com.sun.jdi.event.LocatableEvent;
+import dbg.model.breakpoint.BreakpointData;
+import dbg.model.variable.VariableData;
+
 import java.beans.PropertyChangeSupport;
 
 public class DebugModel {

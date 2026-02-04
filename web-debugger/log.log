@@ -1,5 +1,2 @@
-Breakpoint ajouté à dbg.JDISimpleDebuggee:21
-continue execution
-Current frame: dbg.JDISimpleDebuggee.main:11
-Breakpoint ajouté à dbg.JDISimpleDebuggee:16
-continue execution
+Breakpoint ajouté à dbg.test.JDISimpleDebuggee:19
+Breakpoint ajouté à dbg.test.JDISimpleDebuggee:19

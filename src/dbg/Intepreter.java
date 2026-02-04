@@ -1,6 +1,15 @@
 package dbg;
 
 import dbg.command.*;
+import dbg.command.breakpoint.*;
+import dbg.command.frame.FrameCommand;
+import dbg.command.frame.TemporariesCommand;
+import dbg.command.method.*;
+import dbg.command.step.ContinueCommand;
+import dbg.command.step.JumpCommand;
+import dbg.command.step.StepCommand;
+import dbg.command.step.StepOverCommand;
+import dbg.command.variable.*;
 import dbg.model.DebugModel;
 
 import java.util.HashMap;
@@ -47,8 +56,8 @@ public class Intepreter {
         commandMap.put("jump", new JumpCommand(debugger));
         commandMap.put("variables", new VariableListCommand(debugger));
         commandMap.put("variable-history", new VariableHistoryListCommand(debugger));
-
-
+        commandMap.put("method-calls-history", new MethodCallsListCommand(debugger));
+        commandMap.put("method-calls-to", new MethodCallsToListCommand(debugger));
 
     }
 }

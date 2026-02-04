@@ -10,7 +10,7 @@
         height: 100vh;
         display: flex;
         flex-direction: column;
-        font-family: 'Segoe UI', monospace; /* Police plus moderne */
+        font-family: 'Segoe UI', monospace;
         background: #f0f0f0;
       }
 
@@ -35,7 +35,6 @@
       }
       button:hover { background: #fff; }
 
-      /* Bouton START spécifique */
       button.btn-start {
           background-color: #2e7d32;
           color: white;
@@ -43,7 +42,6 @@
       }
       button.btn-start:hover { background-color: #1b5e20; }
 
-      /* Status (Step counter) */
       #status-display {
           margin-left: auto;
           font-family: monospace;
@@ -74,7 +72,6 @@
         font-size: 0.85rem;
         font-weight: bold;
         text-transform: uppercase;
-        letter-spacing: 0.05em;
         border-bottom: 1px solid #ccc;
         color: #444;
       }
@@ -88,58 +85,39 @@
       #stack-panel { width: 250px; }
       #source-panel { flex: 1; background: #fafafa; }
       #console-panel { height: 120px; background: #1e1e1e; color: #ddd; border-top: 2px solid #444; font-family: monospace; padding: 5px; overflow-y: auto;}
+      
+      /* Colonne de droite (3 panneaux superposés) */
       #right-column { width: 450px; display: flex; flex-direction: column; border-left: 1px solid #ccc; }
-      #vars-panel { height: 50%; border-bottom: 1px solid #ccc; border-right: none;}
-      #history-panel { height: 50%; background: #fffbe6; border-right: none;}
+      
+      #vars-panel { height: 34%; border-bottom: 1px solid #ccc; border-right: none; }
+      #history-variable-panel { height: 33%; border-bottom: 1px solid #ccc; border-right: none; background: #fffbe6; } /* Fond Jaune pâle */
+      #history-method-panel { height: 33%; border-right: none; background: #e6f7ff; } /* Fond Bleu pâle */
 
       /* Code Source */
       .line { display: flex; font-family: 'Consolas', monospace; font-size: 13px; line-height: 1.5; }
       .line:hover { background-color: #f5f5f5; }
-      .num {
-        width: 40px;
-        color: #999;
-        text-align: right;
-        padding-right: 10px;
-        background: #f0f0f0;
-        border-right: 1px solid #ddd;
-        user-select: none;
-        cursor: pointer;
-      }
+      .num { width: 40px; color: #999; text-align: right; padding-right: 10px; background: #f0f0f0; border-right: 1px solid #ddd; user-select: none; cursor: pointer; }
       .code { padding-left: 10px; white-space: pre; color: #333; }
-
-      /* États du code */
-      .active-line { background: #fff59d !important; } /* Jaune pâle */
+      .active-line { background: #fff59d !important; }
       .breakpoint-active .num { background: #ffcdd2; color: #d32f2f; font-weight: bold; }
 
       /* Stack List */
       ul { list-style: none; padding: 0; margin: 0; }
       li { padding: 8px 10px; border-bottom: 1px solid #eee; font-size: 13px; cursor: pointer; }
       li:hover { background: #f5f5f5; }
-      li.selected-frame { background: #e3f2fd; border-left: 4px solid #2196f3; }
-
+      #stack-selected { background: #bbdefb; }
       /* Inspecteur de variables */
       .var-item { padding: 4px 8px; font-family: monospace; font-size: 13px; border-bottom: 1px dashed #eee; display: flex; align-items: center; justify-content: space-between;}
       .var-name { color: #800000; font-weight: bold; }
       .var-val { color: #2e7d32; }
-      .var-type { color: #666; font-size: 0.9em; margin-left: 5px; }
       
-      /* Tableau Historique */
-      .hist-item { display: flex; align-items: center; justify-content: space-between; padding: 5px; border-bottom: 1px solid #eee; font-size: 12px; }
+      /* Historique */
+      .hist-item { display: flex; align-items: center; justify-content: space-between; padding: 5px; border-bottom: 1px solid #ccc; font-size: 12px; background: white; margin-bottom: 2px;}
       .hist-val { font-family: monospace; color: #d32f2f; font-weight: bold;}
       .btn-jump { font-size: 10px; padding: 3px 8px; background: #ff9800; color: white; border: none; border-radius: 4px; cursor: pointer;}
       .btn-jump:hover { background: #f57c00; }
 
-      /* Bouton History */
-      .btn-history {
-          font-size: 10px;
-          padding: 2px 6px;
-          background: #673ab7;
-          color: white;
-          border: none;
-          border-radius: 10px;
-          cursor: pointer;
-          margin-left: 10px;
-      }
+      .btn-history { font-size: 10px; padding: 2px 6px; background: #673ab7; color: white; border: none; border-radius: 10px; cursor: pointer; margin-left: 10px; }
       .btn-history:hover { background: #512da8; }
 
     </style>
@@ -152,14 +130,17 @@
       <button onclick="cmd('step-over')">Over</button>
       <button onclick="cmd('step')">Into</button>
       <button onclick="cmd('continue')">Continue</button>
-    
-
+      
       <div id="status-display">NOT CONNECTED</div>
     </div>
 
     <div id="main">
       <div id="stack-panel" class="panel">
-        <div class="header">Call Stack</div>
+        <div class="header">Call Stack & Actions</div>
+        <div style="padding: 5px; display: flex; gap: 5px; flex-wrap: wrap;">
+            <button onclick="allMethodCalls()" style="font-size: 11px; flex: 1;">Show All Methods</button>
+            <button onclick="allMethodToCalls()" style="font-size: 11px; flex: 1;">Filter Method</button>
+        </div>
         <div class="content"><ul id="stack-list"></ul></div>
       </div>
 
@@ -169,20 +150,31 @@
       </div>
 
       <div id="right-column">
+          
           <div id="vars-panel" class="panel">
             <div class="header">Variables Inspector</div>
             <div class="content" id="vars-list"></div>
           </div>
-          <div id="history-panel" class="panel">
-            <div class="header" id="history-header">Variable History :</div>
-            <div class="content" id="history-list" style="padding:5px;">
-                <div style="color:#999; text-align:center; margin-top:20px;">
-                    Cliquez sur le bouton "Hist" d'une variable<br>pour voir son évolution.
+          
+          <div id="history-variable-panel" class="panel">
+            <div class="header" id="history-var-header">Variable History</div>
+            <div class="content" id="history-var-list" style="padding:5px;">
+                <div style="color:#999; text-align:center; margin-top:10px;">
+                    Cliquez sur "Hist" d'une variable.
                 </div>
             </div>
           </div>
+
+          <div id="history-method-panel" class="panel">
+             <div class="header" id="history-method-header">Method History</div>
+             <div class="content" id="history-method-list" style="padding:5px;">
+                 <div style="color:#999; text-align:center; margin-top:10px;">
+                     Cliquez sur "Show All Methods".
+                 </div>
+             </div>
+          </div>
+
       </div>
-    </div>
     </div>
 
     <div id="console-panel">
@@ -223,6 +215,20 @@
         socket.emit("command", `break ${currentSourceFile} ${line}`);
       }
 
+      function allMethodCalls() {
+          log("Demande de l'historique complet des méthodes...");
+          document.getElementById("history-method-list").innerHTML = "Chargement...";
+          socket.emit("command", "method-calls-history");
+      }
+
+      function allMethodToCalls() {
+          document.getElementById("history-method-list").innerHTML = "Chargement...";
+          methodName = document.getElementById("stack-selected").value;
+          console.log(document.getElementById("stack-selected"));
+          console.log("Filtrer l'historique des appels pour la méthode :", methodName);      
+          socket.emit("command", `method-calls-to ${methodName}`);
+      }
+
       // --- AFFICHAGE ---
       function log(msg) {
           const consoleDiv = document.getElementById("console-panel");
@@ -258,15 +264,19 @@
           return content;
       }
 
-      function updateHistoryPanel(history) {
-        console.log("Updating history panel with data:", history);
-          const container = document.getElementById("history-list");
+      function updateHistoryVariablePanel(history) {
+          const container = document.getElementById("history-var-list");
+          const header = document.getElementById("history-var-header");
+          
+          if (!history || !history.name) {
+              container.innerHTML = "<div style='padding:10px; color:orange'>Données invalides.</div>";
+              return;
+          }
 
-          const header = document.getElementById("history-header");
-          header.innerHTML = `Variable History : ${history.name}`;
+          header.innerHTML = `Var History : ${history.name}`;
 
-          if (!history || history.length === 0) {
-              container.innerHTML = "<div style='padding:10px; color:orange'>Aucun historique trouvé.</div>";
+          if (!history.histories || history.histories.length === 0) {
+              container.innerHTML = "<div style='padding:10px; color:orange'>Aucun changement détecté.</div>";
               return;
           }
           
@@ -274,12 +284,40 @@
           history.histories.forEach(rec => {
               html += `<div class="hist-item">
                           <div>Step <b>${rec.step}</b></div>
-                          <div class="hist-val">Class: ${rec.class}</div>
-                          <div class="hist-val">Method: ${rec.method}</div>
-                          <div class="hist-val">Value:${rec.value}</div>
+                          <div class="hist-val">${rec.value}</div>
                           <button class="btn-jump" onclick="jumpTo(${rec.step})">JUMP</button>
                        </div>`;
           });
+          html += "</div>";
+          container.innerHTML = html;
+      }
+
+      function updateHistoryMethodPanel(methodData) {
+          const container = document.getElementById("history-method-list");
+          
+          if (!methodData || methodData.length === 0) {
+              container.innerHTML = "<div style='padding:10px; color:orange'>Aucune méthode trouvée.</div>";
+              return;
+          }
+
+          let html = "<div style='padding:5px'>";
+          
+          methodData.forEach(methodObj => {
+               html += `<div style="background:#ddd; padding:4px; font-weight:bold; font-size:11px; margin-top:5px;">
+                            ${methodObj.name}
+                        </div>`;
+               
+               if (methodObj.histories) {
+                   methodObj.histories.forEach(rec => {
+                       html += `<div class="hist-item" style="padding-left:15px;">
+                                   <div>Step <b>${rec.step}</b></div>
+                                   <div class="hist-val" style="font-weight:normal">${rec.nameMethod}</div>
+                                   <button class="btn-jump" onclick="jumpTo(${rec.step})">JUMP</button>
+                                </div>`;
+                   });
+               }
+          });
+          
           html += "</div>";
           container.innerHTML = html;
       }
@@ -291,7 +329,7 @@
           // Mise à jour status
           if (data.stepTotal !== undefined) {
               currentStepTotal = data.stepTotal;
-              document.getElementById("status-display").innerText = `Step Total: ${currentStepTotal}`;
+              document.getElementById("status-display").innerText = `Step: ${data.stepCount} /${currentStepTotal}`;
           }
           
           // Source Code
@@ -361,7 +399,12 @@
           // History
           if (data.variableHistory){
               console.log("Received variable history:", data.variableHistory);
-              updateHistoryPanel(data.variableHistory);
+              updateHistoryVariablePanel(data.variableHistory);
+          }
+          
+          if (data.methodHistory){
+              console.log("Received method history:", data.methodHistory);
+              updateHistoryMethodPanel(data.methodHistory);
           }
 
       });

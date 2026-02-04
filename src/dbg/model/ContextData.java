@@ -2,6 +2,10 @@ package dbg.model;
 
 import com.sun.jdi.ObjectReference;
 import com.sun.jdi.StackFrame;
+import dbg.model.method.MethodHistory;
+import dbg.model.method.MethodRecord;
+import dbg.model.variable.ValueRecord;
+
 import java.util.List;
 
 public class ContextData {
@@ -11,6 +15,7 @@ public class ContextData {
     private String currentMethodName;
     private List<StackFrame> callStack;
     private List<ValueRecord> currentHistoryVariable;
+    private MethodHistory currentHistoryMethodCall;
 
     public void clear() {
         this.currentFrame = null;
@@ -21,20 +26,45 @@ public class ContextData {
     }
 
     // --- Getters & Setters ---
-    public StackFrame getCurrentFrame() { return currentFrame; }
-    public void setCurrentFrame(StackFrame currentFrame) { this.currentFrame = currentFrame; }
+    public StackFrame getCurrentFrame() {
+        return currentFrame;
+    }
 
-    public ObjectReference getCurrentReceiver() { return currentReceiver; }
-    public void setCurrentReceiver(ObjectReference currentReceiver) { this.currentReceiver = currentReceiver; }
+    public void setCurrentFrame(StackFrame currentFrame) {
+        this.currentFrame = currentFrame;
+    }
 
-    public ObjectReference getSender() { return sender; }
-    public void setSender(ObjectReference sender) { this.sender = sender; }
+    public ObjectReference getCurrentReceiver() {
+        return currentReceiver;
+    }
 
-    public String getCurrentMethodName() { return currentMethodName; }
-    public void setCurrentMethodName(String currentMethodName) { this.currentMethodName = currentMethodName; }
+    public void setCurrentReceiver(ObjectReference currentReceiver) {
+        this.currentReceiver = currentReceiver;
+    }
 
-    public List<StackFrame> getCallStack() { return callStack; }
-    public void setCallStack(List<StackFrame> callStack) { this.callStack = callStack; }
+    public ObjectReference getSender() {
+        return sender;
+    }
+
+    public void setSender(ObjectReference sender) {
+        this.sender = sender;
+    }
+
+    public String getCurrentMethodName() {
+        return currentMethodName;
+    }
+
+    public void setCurrentMethodName(String currentMethodName) {
+        this.currentMethodName = currentMethodName;
+    }
+
+    public List<StackFrame> getCallStack() {
+        return callStack;
+    }
+
+    public void setCallStack(List<StackFrame> callStack) {
+        this.callStack = callStack;
+    }
 
     public List<ValueRecord> getCurrentHistoryVariable() {
         return currentHistoryVariable;
@@ -42,5 +72,13 @@ public class ContextData {
 
     public void setCurrentHistoryVariable(List<ValueRecord> currentHistoryVariable) {
         this.currentHistoryVariable = currentHistoryVariable;
+    }
+
+    public MethodHistory getCurrentHistoryMethodCall() {
+        return currentHistoryMethodCall;
+    }
+
+    public void setCurrentHistoryMethodCall(MethodHistory currentHistoryMethodCall) {
+        this.currentHistoryMethodCall = currentHistoryMethodCall;
     }
 }
